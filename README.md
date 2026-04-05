@@ -5,7 +5,7 @@ Production-oriented face mask detection pipeline with:
 - Face detection and face crop extraction via MediaPipe
 - 3-class mask classifier via MobileNetV2 (PyTorch, trained on Apple MPS)
 - FastAPI inference endpoints
-- Gradio app for Hugging Face Spaces deployment
+- Gradio app for Hugging Face Spaces deployment ([Demo](https://huggingface.co/spaces/nayan90k/face-mask-detection))
 - ONNX export + INT8 quantization path for Raspberry Pi 4 CPU inference
 
 ## 1) Project Goals
@@ -235,12 +235,29 @@ python quantize_onnx.py \
 
 ```bash
 python predict_image.py --model outputs/run_mobilenetv2_fp32_merged_v3/model_fp32.onnx --image path/to/test.jpg
+
+# stricter acceptance policy (recommended for reducing false "with_mask")
+python predict_image.py \
+  --model outputs/run_mobilenetv2_fp32_merged_v3/model_fp32.onnx \
+  --image path/to/test.jpg \
+  --min-top-confidence 0.65 \
+  --min-margin 0.15 \
+  --class-thresholds with_mask=0.80,without_mask=0.60,incorrect_mask=0.65
 ```
 
 ### Video
 
 ```bash
 python predict_video.py --model outputs/run_mobilenetv2_fp32_merged_v3/model_fp32.onnx --video path/to/test.mp4 --sample-every 15
+
+# stricter acceptance policy
+python predict_video.py \
+  --model outputs/run_mobilenetv2_fp32_merged_v3/model_fp32.onnx \
+  --video path/to/test.mp4 \
+  --sample-every 15 \
+  --min-top-confidence 0.65 \
+  --min-margin 0.15 \
+  --class-thresholds with_mask=0.80,without_mask=0.60,incorrect_mask=0.65
 ```
 
 ### Live camera (external webcam on Mac mini)
@@ -251,6 +268,15 @@ python live_camera.py --model outputs/run_mobilenetv2_fp32_merged_v3/model_fp32.
 
 # debug mode with MediaPipe keypoints + per-class probabilities
 python live_camera.py --model outputs/run_mobilenetv2_fp32_merged_v3/model_fp32.onnx --camera-index 0 --show-probs --uncertain-threshold 0.70
+
+# class-aware thresholds (good starting point for real-world tests)
+python live_camera.py \
+  --model outputs/run_mobilenetv2_fp32_merged_v3/model_fp32.onnx \
+  --camera-index 0 \
+  --show-probs \
+  --uncertain-threshold 0.65 \
+  --min-margin 0.15 \
+  --class-thresholds with_mask=0.80,without_mask=0.60,incorrect_mask=0.65
 ```
 
 If camera index `0` is wrong, try `--camera-index 1` or `2`.
@@ -263,6 +289,14 @@ If camera index `0` is wrong, try `--camera-index 1` or `2`.
 uv run uvicorn api:app --host 0.0.0.0 --port 8000
 ```
 
+Optional API/Gradio decision policy via env vars:
+
+```bash
+export MASK_MIN_TOP_CONFIDENCE=0.65
+export MASK_MIN_MARGIN=0.15
+export MASK_CLASS_THRESHOLDS="with_mask=0.80,without_mask=0.60,incorrect_mask=0.65"
+```
+
 Endpoints:
 
 - `GET /health`
@@ -270,6 +304,8 @@ Endpoints:
 - `POST /predict/video`
 
 ### Gradio (local / HF Spaces)
+
+**Live Demo:** [https://huggingface.co/spaces/nayan90k/face-mask-detection](https://huggingface.co/spaces/nayan90k/face-mask-detection)
 
 ```bash
 uv run python app_gradio.py
